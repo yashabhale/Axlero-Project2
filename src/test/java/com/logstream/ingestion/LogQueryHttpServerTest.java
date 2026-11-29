@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LogQueryHttpServerTest {
     private static final long BASE_TIMESTAMP = 1_730_000_000_000L;
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";
+    private static final String SECOND_ALLOWED_ORIGIN = "https://app.example.com";
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -53,6 +54,8 @@ class LogQueryHttpServerTest {
 
         assertEquals(200, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
+        assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElseThrow());
         assertEquals(100, body.get("limit").asInt());
         assertEquals(0, body.get("offset").asInt());
         assertEquals(4, body.get("totalCount").asLong());
@@ -200,6 +203,10 @@ class LogQueryHttpServerTest {
             assertTrue(error.has("error"), query);
             assertTrue(response.headers().firstValue("Content-Type").orElse("")
                     .startsWith("application/json"), query);
+            assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow(), query);
+            assertEquals("nosniff",
+                    response.headers().firstValue("X-Content-Type-Options").orElseThrow(),
+                    query);
         }
     }
 
@@ -215,6 +222,8 @@ class LogQueryHttpServerTest {
         assertEquals(404, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("")
                 .startsWith("application/json"));
+        assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElseThrow());
         JsonNode body = objectMapper.readTree(response.body());
         assertEquals(1, body.size());
         assertEquals("Not found", body.get("error").asText());
@@ -297,6 +306,7 @@ class LogQueryHttpServerTest {
         HttpResponse<String> response = get("", ALLOWED_ORIGIN);
         assertEquals(ALLOWED_ORIGIN,
                 response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertEquals("Origin", response.headers().firstValue("Vary").orElseThrow());
 
         HttpRequest preflight = HttpRequest.newBuilder(uri(server, ""))
                 .header("Origin", ALLOWED_ORIGIN)
@@ -305,8 +315,82 @@ class LogQueryHttpServerTest {
         HttpResponse<String> preflightResponse =
                 httpClient.send(preflight, HttpResponse.BodyHandlers.ofString());
         assertEquals(204, preflightResponse.statusCode());
+        assertEquals(ALLOWED_ORIGIN,
+                preflightResponse.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
         assertEquals("GET, OPTIONS",
                 preflightResponse.headers().firstValue("Access-Control-Allow-Methods").orElseThrow());
+        assertEquals("Content-Type",
+                preflightResponse.headers().firstValue("Access-Control-Allow-Headers").orElseThrow());
+        assertEquals("600",
+                preflightResponse.headers().firstValue("Access-Control-Max-Age").orElseThrow());
+        assertEquals("GET, OPTIONS",
+                preflightResponse.headers().firstValue("Allow").orElseThrow());
+        assertEquals("Origin", preflightResponse.headers().firstValue("Vary").orElseThrow());
+    }
+
+    @Test
+    void handlesMultipleAllowedOriginsAndMissingOriginHeader() throws Exception {
+        try (LogQueryHttpServer multipleOriginServer =
+                     new LogQueryHttpServer(
+                             0,
+                             new InMemoryLogSink(),
+                             Set.of(ALLOWED_ORIGIN, SECOND_ALLOWED_ORIGIN))) {
+            HttpResponse<String> first = get(multipleOriginServer, "", ALLOWED_ORIGIN);
+            assertEquals(200, first.statusCode());
+            assertEquals(ALLOWED_ORIGIN,
+                    first.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+            assertEquals("Origin", first.headers().firstValue("Vary").orElseThrow());
+
+            HttpResponse<String> second = get(multipleOriginServer, "", SECOND_ALLOWED_ORIGIN);
+            assertEquals(200, second.statusCode());
+            assertEquals(SECOND_ALLOWED_ORIGIN,
+                    second.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+
+            HttpResponse<String> missingOrigin = get(multipleOriginServer, "");
+            assertEquals(200, missingOrigin.statusCode());
+            assertFalse(missingOrigin.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+            assertFalse(missingOrigin.headers().firstValue("Vary").isPresent());
+
+            HttpRequest missingOriginPreflight = HttpRequest.newBuilder(uri(multipleOriginServer, ""))
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<String> missingOriginPreflightResponse =
+                    httpClient.send(missingOriginPreflight, HttpResponse.BodyHandlers.ofString());
+            assertEquals(204, missingOriginPreflightResponse.statusCode());
+            assertFalse(missingOriginPreflightResponse.headers()
+                    .firstValue("Access-Control-Allow-Origin").isPresent());
+
+            HttpRequest preflight = HttpRequest.newBuilder(uri(multipleOriginServer, ""))
+                    .header("Origin", SECOND_ALLOWED_ORIGIN)
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<String> preflightResponse =
+                    httpClient.send(preflight, HttpResponse.BodyHandlers.ofString());
+            assertEquals(204, preflightResponse.statusCode());
+            assertEquals(SECOND_ALLOWED_ORIGIN,
+                    preflightResponse.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        }
+    }
+
+    @Test
+    void emptyOriginConfigurationAllowsRequestsWithoutCorsHeaders() throws Exception {
+        try (LogQueryHttpServer emptyCorsServer =
+                     new LogQueryHttpServer(0, new InMemoryLogSink(), Set.of())) {
+            HttpResponse<String> response = get(emptyCorsServer, "", ALLOWED_ORIGIN);
+
+            assertEquals(200, response.statusCode());
+            assertFalse(response.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+            assertFalse(response.headers().firstValue("Vary").isPresent());
+
+            HttpRequest preflight = HttpRequest.newBuilder(uri(emptyCorsServer, ""))
+                    .header("Origin", ALLOWED_ORIGIN)
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<String> preflightResponse =
+                    httpClient.send(preflight, HttpResponse.BodyHandlers.ofString());
+            assertEquals(403, preflightResponse.statusCode());
+            assertFalse(preflightResponse.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+        }
     }
 
     @Test
@@ -333,6 +417,40 @@ class LogQueryHttpServerTest {
         assertEquals(405, postResponse.statusCode());
         assertEquals("GET, OPTIONS", postResponse.headers().firstValue("Allow").orElseThrow());
         assertEquals("Method not allowed", objectMapper.readTree(postResponse.body()).get("error").asText());
+        assertTrue(postResponse.headers().firstValue("Content-Type").orElse("")
+                .startsWith("application/json"));
+        assertEquals("no-store", postResponse.headers().firstValue("Cache-Control").orElseThrow());
+        assertEquals("nosniff", postResponse.headers().firstValue("X-Content-Type-Options").orElseThrow());
+    }
+
+    @Test
+    void optionsPreflightForUnknownPathReturnsNotFound() throws Exception {
+        HttpRequest allowedOptions = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + server.getPort() + "/api/unknown"))
+                .header("Origin", ALLOWED_ORIGIN)
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> allowedResponse =
+                httpClient.send(allowedOptions, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(404, allowedResponse.statusCode());
+        assertEquals(ALLOWED_ORIGIN,
+                allowedResponse.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertEquals("Not found", objectMapper.readTree(allowedResponse.body()).get("error").asText());
+        assertTrue(allowedResponse.headers().firstValue("Content-Type").orElse("")
+                .startsWith("application/json"));
+
+        HttpRequest disallowedOptions = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + server.getPort() + "/api/unknown"))
+                .header("Origin", "http://untrusted.example")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> disallowedResponse =
+                httpClient.send(disallowedOptions, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(404, disallowedResponse.statusCode());
+        assertFalse(disallowedResponse.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+        assertEquals("Not found", objectMapper.readTree(disallowedResponse.body()).get("error").asText());
     }
 
     private HttpResponse<String> get(String query) throws Exception {
@@ -349,6 +467,17 @@ class LogQueryHttpServerTest {
 
     private HttpResponse<String> get(LogQueryHttpServer targetServer, String query) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(uri(targetServer, query)).GET().build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(
+            LogQueryHttpServer targetServer,
+            String query,
+            String origin) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(uri(targetServer, query))
+                .header("Origin", origin)
+                .GET()
+                .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
