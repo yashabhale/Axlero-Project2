@@ -11,6 +11,7 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +52,38 @@ class LogIngestionBatchTest {
         assertSuccessfulBatch(observer, logs.size());
         assertEquals(logs, sink.getAcceptedLogs());
         assertEquals(List.of(logs.size()), sink.getBatchSizes());
+    }
+
+    @Test
+    void duplicateRecordsAreAcceptedAsDistinctBatchEntries() {
+        RecordingLogSink sink = new RecordingLogSink();
+        LogMessage duplicate = LogMessageFixtures.validLog();
+        List<LogMessage> logs = List.of(duplicate, duplicate, duplicate);
+
+        RecordingStreamObserver<IngestResponse> observer = submitBatch(sink, logs);
+
+        assertSuccessfulBatch(observer, 3);
+        assertEquals(logs, sink.getAcceptedLogs());
+        assertEquals(List.of(logs), sink.getBatches());
+    }
+
+    @Test
+    void largeBatchPreservesAcceptedCountAndInputOrder() {
+        RecordingLogSink sink = new RecordingLogSink();
+        List<LogMessage> logs = new ArrayList<>();
+        for (int i = 0; i < 2_000; i++) {
+            logs.add(LogMessageFixtures.validLogAt(1_730_000_000_000L + i)
+                    .toBuilder()
+                    .setService("service-" + i)
+                    .build());
+        }
+
+        RecordingStreamObserver<IngestResponse> observer = submitBatch(sink, List.copyOf(logs));
+
+        assertSuccessfulBatch(observer, logs.size());
+        assertEquals(logs, sink.getAcceptedLogs());
+        assertEquals(List.of(logs.size()), sink.getBatchSizes());
+        assertEquals("service-1999", sink.getAcceptedLogs().get(logs.size() - 1).getService());
     }
 
     @Test
