@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # Backend services
+  logstream-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "50051:50051"  # gRPC
+      - "8080:8080"    # REST Gateway
+    environment:
+      - LOGSTREAM_DB_PATH=/data/logstream.db
+      - LOGSTREAM_LUCENE_PATH=/data/lucene-index
+      - LOGSTREAM_LUCENE_RAM_BUFFER_MB=256
+      - LOGSTREAM_LUCENE_MAX_BUFFERED_DOCS=1000
+      - LOGSTREAM_LUCENE_FLUSH_INTERVAL_DOCS=1000
+      - LOGSTREAM_SEARCH_DEFAULT_PAGE_SIZE=50
+      - LOGSTREAM_SEARCH_MAX_PAGE_SIZE=500
+      - LOGSTREAM_ALERT_SCHEDULER_POOL_SIZE=4
+      - LOGSTREAM_ALERT_WEBHOOK_TIMEOUT_SECONDS=10
+      # SMTP settings (optional)
+      - LOGSTREAM_SMTP_HOST=
+      - LOGSTREAM_SMTP_PORT=587
+      - LOGSTREAM_SMTP_USERNAME=
+      - LOGSTREAM_SMTP_PASSWORD=
+      - LOGSTREAM_EMAIL_FROM=alerts@logstream.local
+    volumes:
+      - logstream-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Frontend development server
+  logstream-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_BASE=http://localhost:8080/api/v1
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev -- --host 0.0.0.0
+    depends_on:
+      - logstream-backend
+
+  # Optional: Webhook receiver for testing alerts
+  webhook-receiver:
+    image: nginx:alpine
+    ports:
+      - "9999:80"
+    volumes:
+      - ./webhook-test.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - logstream-backend
+
+volumes:
+  logstream-data:

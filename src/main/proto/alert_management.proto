@@ -1,0 +1,116 @@
+syntax = "proto3";
+
+package logstream.alert.v1;
+
+option java_multiple_files = true;
+option java_package = "com.logstream.alert.v1";
+option java_outer_classname = "AlertManagementProto";
+
+message AlertRule {
+  string id = 1;
+  string name = 2;
+  string query = 3;
+  int32 threshold_count = 4;
+  int32 window_minutes = 5;
+  int32 schedule_seconds = 6;
+  int32 cooldown_minutes = 7;
+  bool enabled = 8;
+  string webhook_url = 9;
+  string email_recipients = 10;
+  int64 created_at_ms = 11;
+  int64 updated_at_ms = 12;
+}
+
+message CreateAlertRuleRequest {
+  AlertRule rule = 1;
+}
+
+message CreateAlertRuleResponse {
+  AlertRule rule = 1;
+}
+
+message GetAlertRuleRequest {
+  string id = 1;
+}
+
+message GetAlertRuleResponse {
+  AlertRule rule = 1;
+}
+
+message ListAlertRulesRequest {
+  bool enabled_only = 1;
+}
+
+message ListAlertRulesResponse {
+  repeated AlertRule rules = 1;
+}
+
+message UpdateAlertRuleRequest {
+  AlertRule rule = 1;
+}
+
+message UpdateAlertRuleResponse {
+  AlertRule rule = 1;
+}
+
+message DeleteAlertRuleRequest {
+  string id = 1;
+}
+
+message DeleteAlertRuleResponse {
+  bool success = 1;
+}
+
+message TriggerAlertRuleRequest {
+  string id = 1;
+}
+
+message TriggerAlertRuleResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message AlertHistoryEntry {
+  int64 id = 1;
+  string rule_id = 2;
+  string rule_name = 3;
+  string query = 4;
+  int32 threshold_count = 5;
+  int32 actual_count = 6;
+  int64 window_start_ms = 7;
+  int64 window_end_ms = 8;
+  int64 fired_at_ms = 9;
+  string sample_logs_json = 10;
+  bool acknowledged = 11;
+  int64 acknowledged_at_ms = 12;
+  string acknowledged_by = 13;
+}
+
+message GetAlertHistoryRequest {
+  string rule_id = 1;
+  int32 limit = 2;
+}
+
+message GetAlertHistoryResponse {
+  repeated AlertHistoryEntry entries = 1;
+}
+
+message AcknowledgeAlertRequest {
+  int64 history_id = 1;
+  string acknowledged_by = 2;
+}
+
+message AcknowledgeAlertResponse {
+  bool success = 1;
+}
+
+service AlertManagementService {
+  rpc CreateAlertRule(CreateAlertRuleRequest) returns (CreateAlertRuleResponse);
+  rpc GetAlertRule(GetAlertRuleRequest) returns (GetAlertRuleResponse);
+  rpc ListAlertRules(ListAlertRulesRequest) returns (ListAlertRulesResponse);
+  rpc UpdateAlertRule(UpdateAlertRuleRequest) returns (UpdateAlertRuleResponse);
+  rpc DeleteAlertRule(DeleteAlertRuleRequest) returns (DeleteAlertRuleResponse);
+  rpc TriggerAlertRule(TriggerAlertRuleRequest) returns (TriggerAlertRuleResponse);
+  rpc GetAlertHistory(GetAlertHistoryRequest) returns (GetAlertHistoryResponse);
+  rpc AcknowledgeAlert(AcknowledgeAlertRequest) returns (AcknowledgeAlertResponse);
+}

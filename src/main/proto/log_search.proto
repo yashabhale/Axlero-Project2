@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package logstream.search.v1;
+
+option java_multiple_files = true;
+option java_package = "com.logstream.search.v1";
+option java_outer_classname = "LogSearchProto";
+
+message LogHit {
+  string id = 1;
+  int64 timestamp = 2;
+  string level = 3;
+  string service = 4;
+  string message = 5;
+  int32 response_time = 6;
+  map<string, string> tags = 7;
+  float score = 8;
+}
+
+message SearchLogsRequest {
+  string query = 1;
+  int64 start_timestamp_ms = 2;
+  int64 end_timestamp_ms = 3;
+  string sort_field = 4;
+  bool sort_desc = 5;
+  int32 page = 6;
+  int32 page_size = 7;
+}
+
+message SearchLogsResponse {
+  repeated LogHit hits = 1;
+  int64 total_hits = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+  bool has_more = 5;
+}
+
+message HistogramRequest {
+  int64 start_timestamp_ms = 1;
+  int64 end_timestamp_ms = 2;
+  int64 interval_ms = 3;
+}
+
+message HistogramBucket {
+  int64 bucket_start_ms = 1;
+  int64 count = 2;
+}
+
+message HistogramResponse {
+  repeated HistogramBucket buckets = 1;
+}
+
+service LogSearchService {
+  rpc SearchLogs(SearchLogsRequest) returns (SearchLogsResponse);
+  rpc GetHistogram(HistogramRequest) returns (HistogramResponse);
+}
