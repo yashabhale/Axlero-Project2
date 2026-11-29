@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Activity, AlertTriangle, ChevronDown, Clock3, Database, Radio, Server, Zap } from 'lucide-react'
 import { fetchLogs, parseLogSearch } from './api/logApi.js'
+import { isFocusSearchShortcut, isSubmitSearchShortcut } from './api/uiShortcuts.js'
 import { calculateLogAnalytics, getLogAnalyticsDisplay } from './api/logAnalytics.js'
 import {
   createInitialLogExplorerState,
@@ -53,15 +54,19 @@ export default function App() {
 
   useEffect(() => {
     function handleSearchShortcut(event) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if (isFocusSearchShortcut(event)) {
         event.preventDefault()
         searchInputRef.current?.focus()
+      }
+      if (isSubmitSearchShortcut(event)) {
+        event.preventDefault()
+        runSearch(query)
       }
     }
 
     window.addEventListener('keydown', handleSearchShortcut)
     return () => window.removeEventListener('keydown', handleSearchShortcut)
-  }, [])
+  }, [query])
 
   function runSearch(nextQuery = query) {
     setQuery(nextQuery)
@@ -125,6 +130,7 @@ export default function App() {
       <Sidebar />
       <main className="main-panel">
         <Topbar
+          mobileSidebarOpen={mobileSidebarOpen}
           onMenuClick={() => setMobileSidebarOpen((open) => !open)}
           onSearchClick={() => searchInputRef.current?.focus()}
         />

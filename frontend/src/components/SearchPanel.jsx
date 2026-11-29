@@ -60,12 +60,6 @@ export default function SearchPanel({
             onChange={(event) => onQueryChange(event.target.value)}
             aria-invalid={Boolean(validationError)}
             aria-describedby={validationError ? 'log-query-error' : undefined}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault()
-                onSearch(query)
-              }
-            }}
             placeholder="Try  level:ERROR AND service:billing-api"
           />
           <kbd className="query-shortcut">⌘ ↵</kbd>

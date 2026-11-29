@@ -1,9 +1,16 @@
 import { Bell, ChevronDown, Command, Menu, Plus, Search, Sparkles } from 'lucide-react'
 
-export default function Topbar({ onMenuClick, onSearchClick }) {
+export default function Topbar({ mobileSidebarOpen, onMenuClick, onSearchClick }) {
   return (
     <header className="topbar">
-      <button className="mobile-menu icon-button" type="button" onClick={onMenuClick} aria-label="Open navigation">
+      <button
+        className="mobile-menu icon-button"
+        type="button"
+        onClick={onMenuClick}
+        aria-label={mobileSidebarOpen ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={mobileSidebarOpen}
+        aria-controls="primary-sidebar"
+      >
         <Menu size={18} />
       </button>
       <div className="breadcrumbs">

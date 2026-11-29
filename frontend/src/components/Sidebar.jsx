@@ -39,7 +39,7 @@ function NavigationLink({ item }) {
 
 export default function Sidebar() {
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" id="primary-sidebar">
       <a className="brand" href="#" aria-label="LogStream home">
         <span className="brand-mark"><Activity size={19} strokeWidth={2.2} /></span>
         <span className="brand-name">logstream<span>.</span></span>

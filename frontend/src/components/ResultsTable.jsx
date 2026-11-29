@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Copy, Download, Ellipsis, ExternalLink, ListFilter } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 
 const ReactECharts = lazy(() => import('./EChartsView.jsx'))
 
@@ -21,6 +21,7 @@ function formatRelativeTime(timestamp) {
 
 function LogRow({ log, expanded, onToggle }) {
   const [copied, setCopied] = useState(false)
+  const detailsId = `log-details-${useId()}`
 
   async function copyMessage() {
     try {
@@ -36,7 +37,14 @@ function LogRow({ log, expanded, onToggle }) {
     <>
       <tr className={`log-row${expanded ? ' log-row-expanded' : ''}`} onClick={onToggle}>
         <td className="expand-cell">
-          <button type="button" className="row-expand-button" aria-label={expanded ? 'Collapse log details' : 'Expand log details'}>
+          <button
+            type="button"
+            className="row-expand-button"
+            aria-label={expanded ? 'Collapse log details' : 'Expand log details'}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={(event) => { event.stopPropagation(); onToggle() }}
+          >
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
         </td>
@@ -62,25 +70,23 @@ function LogRow({ log, expanded, onToggle }) {
           </button>
         </td>
       </tr>
-      {expanded && (
-        <tr className="detail-row">
-          <td />
-          <td colSpan="5">
-            <div className="log-details">
-              <div className="detail-message">
-                <span className="detail-label">FULL MESSAGE</span>
-                <span>{log.message}</span>
-              </div>
-              <div className="detail-meta">
-                <div><span className="detail-label">TRACE ID</span><code>{log.traceId}</code></div>
-                <div><span className="detail-label">HOST</span><code>{log.host}</code></div>
-                <div><span className="detail-label">RESPONSE TIME</span><code>{log.duration} ms</code></div>
-                <button type="button" className="trace-link">View trace <ExternalLink size={12} /></button>
-              </div>
+      <tr className="detail-row" id={detailsId} hidden={!expanded}>
+        <td />
+        <td colSpan="5">
+          <div className="log-details">
+            <div className="detail-message">
+              <span className="detail-label">FULL MESSAGE</span>
+              <span>{log.message}</span>
             </div>
-          </td>
-        </tr>
-      )}
+            <div className="detail-meta">
+              <div><span className="detail-label">TRACE ID</span><code>{log.traceId}</code></div>
+              <div><span className="detail-label">HOST</span><code>{log.host}</code></div>
+              <div><span className="detail-label">RESPONSE TIME</span><code>{log.duration} ms</code></div>
+              <button type="button" className="trace-link">View trace <ExternalLink size={12} /></button>
+            </div>
+          </div>
+        </td>
+      </tr>
     </>
   )
 }
@@ -223,7 +229,7 @@ export default function ResultsTable({
       <div className="results-heading">
         <div className="results-title-group">
           <h2>Log events</h2>
-          <span className="results-count">
+          <span className="results-count" role="status" aria-live="polite">
             {loading
               ? 'Loading'
               : error
@@ -241,14 +247,15 @@ export default function ResultsTable({
 
       <div className="table-container">
         <table className="logs-table">
+          <caption className="sr-only">Log events returned by the backend</caption>
           <thead>
             <tr>
-              <th className="expand-cell"><span className="sr-only">Expand</span></th>
-              <th className="timestamp-heading">TIMESTAMP <span>↑</span></th>
-              <th>LEVEL</th>
-              <th>SERVICE</th>
-              <th>MESSAGE</th>
-              <th className="row-actions-cell" />
+              <th className="expand-cell" scope="col"><span className="sr-only">Expand</span></th>
+              <th className="timestamp-heading" scope="col">TIMESTAMP <span aria-hidden="true">↑</span></th>
+              <th scope="col">LEVEL</th>
+              <th scope="col">SERVICE</th>
+              <th scope="col">MESSAGE</th>
+              <th className="row-actions-cell" scope="col"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
