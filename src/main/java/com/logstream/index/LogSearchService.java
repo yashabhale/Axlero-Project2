@@ -1,6 +1,6 @@
 package com.logstream.index;
 
-import com.logstream.ingestion.LogMessage;
+import com.logstream.ingestion.v1.LogMessage;
 import com.logstream.ingestion.TimeSeriesBucket;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.LongPoint;
