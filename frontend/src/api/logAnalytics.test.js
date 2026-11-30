@@ -16,6 +16,21 @@ test('keeps the filtered all-pages count separate from current-page metrics', ()
   })
 })
 
+test('counts only ERROR entries across all supported levels', () => {
+  const analytics = calculateLogAnalytics([
+    { level: 'INFO', duration: 10 },
+    { level: 'WARN', duration: 20 },
+    { level: 'DEBUG', duration: 30 },
+  ], 3)
+
+  assert.deepEqual(analytics, {
+    matchingLogCount: 3,
+    pageLogCount: 3,
+    pageErrorRatePercent: 0,
+    pageAverageResponseTimeMs: 20,
+  })
+})
+
 test('returns empty-page values without inventing page rates or averages', () => {
   const analytics = calculateLogAnalytics([], 0)
 
@@ -24,6 +39,20 @@ test('returns empty-page values without inventing page rates or averages', () =>
     pageLogCount: 0,
     pageErrorRatePercent: null,
     pageAverageResponseTimeMs: null,
+  })
+})
+
+test('aggregates the supplied page even when timestamps are at representable endpoints', () => {
+  const analytics = calculateLogAnalytics([
+    { level: 'ERROR', duration: 10, timestamp: 1 },
+    { level: 'INFO', duration: 30, timestamp: 8_640_000_000_000_000 },
+  ], 2)
+
+  assert.deepEqual(analytics, {
+    matchingLogCount: 2,
+    pageLogCount: 2,
+    pageErrorRatePercent: 50,
+    pageAverageResponseTimeMs: 20,
   })
 })
 
@@ -40,6 +69,38 @@ test('marks metrics unavailable when API values are malformed', () => {
     pageErrorRatePercent: null,
     pageAverageResponseTimeMs: null,
   })
+})
+
+test('marks only the average unavailable for negative, infinite, or nonnumeric durations', async (t) => {
+  for (const duration of [-1, Number.POSITIVE_INFINITY, '12']) {
+    await t.test(`duration ${String(duration)}`, () => {
+      const analytics = calculateLogAnalytics([{ level: 'INFO', duration }], 1)
+
+      assert.equal(analytics.pageErrorRatePercent, 0)
+      assert.equal(analytics.pageAverageResponseTimeMs, null)
+    })
+  }
+})
+
+test('accepts zero and averages very large finite durations without overflowing', () => {
+  const analytics = calculateLogAnalytics([
+    { level: 'INFO', duration: 0 },
+    { level: 'WARN', duration: Number.MAX_VALUE },
+    { level: 'DEBUG', duration: Number.MAX_VALUE },
+  ], Number.MAX_SAFE_INTEGER)
+
+  assert.deepEqual(analytics, {
+    matchingLogCount: Number.MAX_SAFE_INTEGER,
+    pageLogCount: 3,
+    pageErrorRatePercent: 0,
+    pageAverageResponseTimeMs: (Number.MAX_VALUE / 3) * 2,
+  })
+})
+
+test('rejects invalid total counts at numeric boundaries', () => {
+  for (const totalCount of [-1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(calculateLogAnalytics([], totalCount).matchingLogCount, null)
+  }
 })
 
 test('keeps other analytics when a record is missing its duration', () => {
@@ -111,4 +172,22 @@ test('labels empty results without presenting page metrics as zero rates', () =>
   assert.equal(display.pageAverageResponseTime, 'Unavailable')
   assert.equal(display.matchingLogDetail, 'All pages · active filters and time range')
   assert.equal(display.pageDetail, 'No logs on this page')
+})
+
+test('formats ready analytics with localized counts and rounded metrics', () => {
+  const display = getLogAnalyticsDisplay({
+    matchingLogCount: 1_234_567,
+    pageLogCount: 4,
+    pageErrorRatePercent: 12.34,
+    pageAverageResponseTimeMs: 1_234.56,
+  }, { loading: false, error: null })
+
+  assert.deepEqual(display, {
+    matchingLogCount: (1_234_567).toLocaleString(),
+    pageLogCount: (4).toLocaleString(),
+    pageErrorRate: '12.3%',
+    pageAverageResponseTime: `${(1_234.56).toLocaleString(undefined, { maximumFractionDigits: 1 })} ms`,
+    matchingLogDetail: 'All pages · active filters and time range',
+    pageDetail: 'Current page',
+  })
 })
