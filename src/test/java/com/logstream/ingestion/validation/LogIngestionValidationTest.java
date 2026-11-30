@@ -92,6 +92,42 @@ class LogIngestionValidationTest {
     }
 
     @Test
+    void acceptsEarliestPositiveTimestamp() {
+        RecordingLogSink sink = new RecordingLogSink();
+        LogIngestionServiceImpl service = new LogIngestionServiceImpl(sink);
+        RecordingStreamObserver<IngestResponse> observer = new RecordingStreamObserver<>();
+        LogMessage log = LogMessageFixtures.validLog().toBuilder()
+                .setTimestamp(1)
+                .build();
+
+        service.ingestBatchLogs(IngestBatchRequest.newBuilder().addLogs(log).build(), observer);
+
+        assertNull(observer.getError());
+        assertEquals(1, observer.getValues().get(0).getAcceptedCount());
+        assertEquals(1, observer.getCompletionCount());
+        assertEquals(List.of(log), sink.getAcceptedLogs());
+    }
+
+    @Test
+    void rejectsZeroTimestampInStreamingIngestionWithoutPersistence() {
+        RecordingLogSink sink = new RecordingLogSink();
+        LogIngestionServiceImpl service = new LogIngestionServiceImpl(sink);
+        RecordingStreamObserver<IngestResponse> observer = new RecordingStreamObserver<>();
+        var requestObserver = service.ingestLog(observer);
+
+        requestObserver.onNext(LogMessageFixtures.validLog().toBuilder()
+                .setTimestamp(0)
+                .build());
+
+        StatusRuntimeException error = assertInstanceOf(StatusRuntimeException.class, observer.getError());
+        assertEquals(Status.Code.INVALID_ARGUMENT, error.getStatus().getCode());
+        assertEquals(0, observer.getValues().size());
+        assertEquals(0, observer.getCompletionCount());
+        assertEquals(0, sink.getAcceptedLogs().size());
+        assertEquals(0, sink.getAcceptAllInvocationCount());
+    }
+
+    @Test
     void mixedValidAndInvalidBatchRejectsWithoutPersistingAnyRecords() {
         RecordingLogSink sink = new RecordingLogSink();
         LogIngestionServiceImpl service = new LogIngestionServiceImpl(sink);
