@@ -48,10 +48,51 @@ test('parses supported level and quoted service filters', () => {
   assert.deepEqual(parseLogSearch(''), {})
 })
 
+test('rejects empty filters, duplicate levels, and unterminated quoted values', () => {
+  assert.throws(() => parseLogSearch('level:"   "'), /must not be empty/)
+  assert.throws(() => parseLogSearch('service:""'), /must not be empty/)
+  assert.throws(() => parseLogSearch('level:INFO AND level:ERROR'), /Only one level/)
+  assert.throws(() => parseLogSearch('service:"billing'), /quoted filter value/)
+})
+
+test('rejects unmatched and trailing quotes in service values', () => {
+  for (const query of [
+    'service:billing"',
+    'service:"billing"extra',
+    "service:'billing",
+  ]) {
+    assert.throws(() => parseLogSearch(query))
+  }
+})
+
+test('preserves unquoted and properly quoted service values', () => {
+  assert.deepEqual(parseLogSearch('service:billing'), { service: 'billing' })
+  assert.deepEqual(parseLogSearch('service:"billing"'), { service: 'billing' })
+  assert.deepEqual(parseLogSearch("service:'billing'"), { service: 'billing' })
+})
+
 test('rejects unsupported search syntax and invalid levels', () => {
   assert.throws(() => parseLogSearch('response_time:>1000'), /Only level and service/)
   assert.throws(() => parseLogSearch('level:TRACE'), /Level must be/)
   assert.throws(() => parseLogSearch('service:api AND service:worker'), /Only one service/)
+})
+
+test('omits absent URL filters while preserving a zero pagination offset', () => {
+  const url = new URL(buildLogApiUrl({
+    level: undefined,
+    service: null,
+    startTime: 100,
+    endTime: undefined,
+    limit: 50,
+    offset: 0,
+  }, 'https://logs.example///'))
+
+  assert.equal(url.pathname, '/api/logs')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    startTime: '100',
+    limit: '50',
+    offset: '0',
+  })
 })
 
 test('fetches and maps the backend response to table records', async () => {
@@ -225,6 +266,14 @@ test('reports HTTP, invalid JSON, malformed response, and network failures', asy
     await assert.rejects(fetchLogs({}), /Not found/)
   })
 
+  await context.test('HTTP 429 without an API message includes the status', async () => {
+    globalThis.fetch = async () => jsonResponse({}, 429)
+    await assert.rejects(fetchLogs({}), (error) => {
+      assert.equal(error.message, 'The log API request failed with HTTP 429.')
+      return true
+    })
+  })
+
   await context.test('HTTP 500 hides internal response details', async () => {
     globalThis.fetch = async () => jsonResponse({
       error: 'java.lang.IllegalStateException: private database path C:\\private\\logs.db',
@@ -245,6 +294,18 @@ test('reports HTTP, invalid JSON, malformed response, and network failures', asy
     await assert.rejects(fetchLogs({}), (error) => {
       assert.equal(error.message, 'The log API returned HTTP 500 with an invalid JSON response.')
       assert.doesNotMatch(error.message, /private database details/)
+      return true
+    })
+  })
+
+  await context.test('HTTP 400 with invalid JSON includes the status', async () => {
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 400,
+      json: async () => { throw new SyntaxError('invalid json') },
+    })
+    await assert.rejects(fetchLogs({}), (error) => {
+      assert.equal(error.message, 'The log API returned HTTP 400 with an invalid JSON response.')
       return true
     })
   })

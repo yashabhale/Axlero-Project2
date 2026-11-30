@@ -36,6 +36,10 @@ export function parseLogSearch(query) {
     }
 
     const field = match[1].toLowerCase()
+    const unquotedValue = match[4]
+    if (unquotedValue && /["']/.test(unquotedValue)) {
+      throw new Error('A quoted filter value must be closed.')
+    }
     const value = (match[2] ?? match[3] ?? match[4]).trim()
     if (!value) {
       throw new Error(`${field} filter must not be empty.`)
