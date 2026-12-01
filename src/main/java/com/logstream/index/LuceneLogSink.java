@@ -1,12 +1,11 @@
 package com.logstream.index;
 
-import com.logstream.ingestion.LogMessage;
+import com.logstream.ingestion.v1.LogMessage;
 import com.logstream.ingestion.LogSink;
 import com.logstream.ingestion.TimeSeriesBucket;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.LongPoint;
-import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.SortedNumericDocValuesField;
 import org.apache.lucene.document.SortedSetDocValuesField;
 import org.apache.lucene.document.StoredField;
@@ -17,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
