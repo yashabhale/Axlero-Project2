@@ -29,9 +29,14 @@ export default function SearchPanel({
           <h1>Find the signal<span>.</span></h1>
           <p>Search and explore logs returned by the backend.</p>
         </div>
-        <button className="saved-query-button" type="button">
+        <button
+          className="saved-query-button"
+          type="button"
+          disabled
+          title="Saved queries are unavailable"
+        >
           <Database size={15} />
-          <span>Saved queries (demo)</span>
+          <span>Saved queries unavailable</span>
         </button>
       </div>
 
@@ -94,8 +99,7 @@ export default function SearchPanel({
         <span className="hint-indicator" />
         <span>Press <kbd>⌘ K</kbd> to focus search</span>
         <span className="hint-separator">·</span>
-        <span>Supports level and service filters joined with AND</span>
-        <button type="button" aria-label="Query help">Learn query syntax <span aria-hidden="true">↗</span></button>
+        <span>Filters: level and service, joined with AND</span>
       </div>
     </section>
   )

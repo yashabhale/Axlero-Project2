@@ -1,7 +1,6 @@
 import {
   Activity,
   Bell,
-  ChevronDown,
   CircleHelp,
   Clock3,
   FileText,
@@ -14,7 +13,7 @@ import {
 const primaryNavigation = [
   { label: 'Overview', icon: Layers3 },
   { label: 'Log explorer', icon: Search, active: true },
-  { label: 'Live tail', icon: Activity, badge: 'DEMO' },
+  { label: 'Live tail', icon: Activity },
   { label: 'Alerts', icon: Bell },
 ]
 
@@ -27,12 +26,24 @@ const workspaceNavigation = [
 function NavigationLink({ item }) {
   const Icon = item.icon
 
+  if (item.active) {
+    return (
+      <span className="nav-link nav-link-active" aria-current="page">
+        <Icon aria-hidden="true" size={17} strokeWidth={1.8} />
+        <span>{item.label}</span>
+      </span>
+    )
+  }
+
   return (
-    <button className={`nav-link${item.active ? ' nav-link-active' : ''}`} type="button">
+    <button
+      className="nav-link"
+      type="button"
+      disabled
+      title={`${item.label} is unavailable in this dashboard`}
+    >
       <Icon aria-hidden="true" size={17} strokeWidth={1.8} />
       <span>{item.label}</span>
-      {item.badge && <span className="nav-live">{item.badge}</span>}
-      {item.count && <span className="nav-count">{item.count}</span>}
     </button>
   )
 }
@@ -40,18 +51,22 @@ function NavigationLink({ item }) {
 export default function Sidebar() {
   return (
     <aside className="sidebar" id="primary-sidebar">
-      <a className="brand" href="#" aria-label="LogStream home">
-        <span className="brand-mark"><Activity size={19} strokeWidth={2.2} /></span>
-        <span className="brand-name">logstream<span>.</span></span>
-      </a>
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true"><Activity size={19} strokeWidth={2.2} /></span>
+        <span className="brand-name">Axlero<span>.</span></span>
+      </div>
 
-      <button className="workspace-picker" type="button">
-        <span className="workspace-avatar">A</span>
+      <button
+        className="workspace-picker"
+        type="button"
+        disabled
+        title="Workspace switching is unavailable"
+      >
+        <span className="workspace-avatar">A2</span>
         <span className="workspace-copy">
-          <span className="workspace-label">WORKSPACE</span>
-          <span className="workspace-name">Acme Production</span>
+          <span className="workspace-label">PROJECT</span>
+          <span className="workspace-name">Axlero Project 2</span>
         </span>
-        <ChevronDown aria-hidden="true" size={15} />
       </button>
 
       <div className="sidebar-section">
@@ -70,24 +85,28 @@ export default function Sidebar() {
 
       <div className="sidebar-bottom">
         <div className="usage-card">
-          <div className="usage-heading"><span>Monthly ingestion</span><span>Unavailable</span></div>
-          <div className="usage-caption">Not provided by backend API</div>
+          <div className="usage-heading"><span>Usage metrics</span><span>Unavailable</span></div>
+          <div className="usage-caption">Not provided by the API</div>
         </div>
-        <button className="nav-link sidebar-help" type="button">
+        <button
+          className="nav-link sidebar-help"
+          type="button"
+          disabled
+          title="Help and support are unavailable"
+        >
           <CircleHelp aria-hidden="true" size={17} strokeWidth={1.8} />
           <span>Help &amp; support</span>
         </button>
-        <button className="profile-button" type="button">
-          <span className="profile-avatar">YA</span>
+        <div className="profile-button">
+          <span className="profile-avatar">A2</span>
           <span className="profile-copy">
-            <span className="profile-name">Yash Abhale</span>
-            <span className="profile-email">yashabhale01@gmail.com</span>
+            <span className="profile-name">Axlero Project 2</span>
+            <span className="profile-email">Log analytics dashboard</span>
           </span>
-          <Settings2 aria-hidden="true" size={16} />
-        </button>
+        </div>
       </div>
-      <span className="sidebar-version"><ShieldCheck size={12} /> Demo status — not monitored</span>
-      <span className="sidebar-clock"><Clock3 size={12} /> Retention unavailable</span>
+      <span className="sidebar-version"><ShieldCheck size={12} /> Project dashboard</span>
+      <span className="sidebar-clock"><Clock3 size={12} /> Retention metrics unavailable</span>
     </aside>
   )
 }

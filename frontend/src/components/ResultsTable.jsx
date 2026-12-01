@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Copy, Download, Ellipsis, ExternalLink, ListFilter } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Download, ListFilter } from 'lucide-react'
 import { lazy, Suspense, useId, useState } from 'react'
 
 const ReactECharts = lazy(() => import('./EChartsView.jsx'))
@@ -65,9 +65,6 @@ function LogRow({ log, expanded, onToggle }) {
           >
             <Copy size={13} />
           </button>
-          <button type="button" className="row-action-button" aria-label="More log actions" onClick={(event) => event.stopPropagation()}>
-            <Ellipsis size={15} />
-          </button>
         </td>
       </tr>
       <tr className="detail-row" id={detailsId} hidden={!expanded}>
@@ -82,7 +79,7 @@ function LogRow({ log, expanded, onToggle }) {
               <div><span className="detail-label">TRACE ID</span><code>{log.traceId}</code></div>
               <div><span className="detail-label">HOST</span><code>{log.host}</code></div>
               <div><span className="detail-label">RESPONSE TIME</span><code>{log.duration} ms</code></div>
-              <button type="button" className="trace-link">View trace <ExternalLink size={12} /></button>
+              <span className="trace-link-unavailable">Trace links unavailable</span>
             </div>
           </div>
         </td>
@@ -240,7 +237,14 @@ export default function ResultsTable({
         </div>
         <div className="results-actions">
           <span className="results-refresh">Backend query results</span>
-          <button className="table-tool-button" type="button"><ListFilter size={14} /><span>Columns</span><ChevronDown size={12} /></button>
+          <button
+            className="table-tool-button"
+            type="button"
+            disabled
+            title="Column selection is unavailable"
+          >
+            <ListFilter size={14} /><span>Columns unavailable</span>
+          </button>
           <button className="table-tool-button export-button" type="button" onClick={exportLogs}><Download size={14} /><span>Export</span></button>
         </div>
       </div>

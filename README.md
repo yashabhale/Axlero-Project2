@@ -1,176 +1,192 @@
 # Axlero Project 2
 
-## LogStream Log Ingestion
+## LogStream log ingestion
 
-Axlero Project 2 is a full-stack log ingestion and dashboard demo built with a Java 17 gRPC backend and a React/Vite frontend. The backend accepts streaming and batch log payloads, validates them, stores accepted records in SQLite, and exposes ingestion through generated protobuf/gRPC interfaces.
+Axlero Project 2 is a full-stack log ingestion and dashboard application. The Java 17 backend accepts streaming and batch logs over gRPC, validates them, persists accepted records and tags in SQLite, and provides an HTTP query API. The React/Vite dashboard reads logs from that HTTP API.
 
-The Java sources are generated from `src/main/proto/log_ingestion.proto` during Maven builds, so you do not need to maintain generated gRPC classes manually.
+The protobuf and gRPC Java sources are generated from `src/main/proto/log_ingestion.proto` during Maven builds; generated sources do not need to be maintained manually.
 
 ## Features
 
-- Streaming log ingestion over gRPC
-- Batch ingestion support for large log sets
-- SQLite persistence with indexed lookup support
+- Client-streaming and batch log ingestion over gRPC
+- SQLite persistence with indexed filtering and tag storage
+- HTTP log queries with level, service, time-range, and pagination filters
 - Minute-level log-count aggregation over a requested time range
-- Local verification runner for mock service load testing
-- Frontend dashboard for exploring log data in a browser
-
-## Project overview
-
-- Backend: Java + gRPC + Protobuf + SQLite
-- Frontend: React + Vite
-- Main server entry point: `com.logstream.ingestion.LogIngestionServer`
-- Load verification utility: `com.logstream.ingestion.IngestionTestRunner`
+- React dashboard with search, pagination, analytics, a page-volume histogram, export, and expandable log details
+- Local ingestion verification runner
 
 ## Prerequisites
 
-- Java 17+
+- Java 17 or newer
 - Maven
-- Node.js 18+
-- npm
+- Node.js 18 or newer and npm
 
-## Quick start
+No Maven wrapper is included. Install the prerequisites before following the startup steps.
 
-### 1) Start the backend
+## Windows PowerShell quick start
 
-Run both backend servers with the default ports: gRPC on `50051` and HTTP on `8080`.
+Open two PowerShell terminals in the repository root:
+
+```powershell
+Set-Location 'C:\Users\patil\Project 2\Axlero-Project2'
+```
+
+### Terminal 1: start the backend
 
 ```powershell
 mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.LogIngestionServer"
 ```
 
-To run gRPC on a custom port, pass the port as the first application argument:
+By default, gRPC listens on port `50051`, the HTTP API on port `8080`, and SQLite uses `data/logstream.db` relative to the backend process's working directory. Keep this terminal running.
+
+### Terminal 2: start the dashboard
+
+```powershell
+Set-Location 'C:\Users\patil\Project 2\Axlero-Project2\frontend'
+npm ci
+npm run dev
+```
+
+Open the Vite URL shown in the terminal (default `http://localhost:5173`). Vite proxies `/api` requests to `http://localhost:8080`, so the default local setup does not require CORS configuration for the browser.
+
+`npm ci` installs the exact frontend dependencies recorded in `frontend/package-lock.json`. It is only needed when the frontend dependencies are not already installed.
+
+## Optional configuration
+
+[.env.example](./.env.example) lists the optional settings and safe local defaults. It is a reference file and is **not loaded automatically**; set variables in the PowerShell terminal that starts the relevant process. Values set in one terminal do not carry over to another.
+
+| Variable | Used by | Default | Description |
+| --- | --- | --- | --- |
+| `LOGSTREAM_HTTP_PORT` | Backend | `8080` | HTTP query API port; must be between 1 and 65535 and different from the gRPC port. |
+| `LOGSTREAM_DB_PATH` | Backend | `data/logstream.db` | SQLite file path, relative to the backend working directory unless absolute. |
+| `LOGSTREAM_CORS_ORIGINS` | Backend | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated exact browser origins. An empty value disables cross-origin access. |
+| `LOGSTREAM_HTTP_PROXY_TARGET` | Vite dev server | `http://localhost:8080` | Backend HTTP origin for Vite's `/api` development proxy. |
+| `VITE_API_BASE_URL` | Frontend | Empty | Optional backend origin for direct API requests. Leave empty to use the Vite proxy. |
+
+For example, to use another HTTP port and database location, set these in the backend terminal before starting it:
+
+```powershell
+$env:LOGSTREAM_HTTP_PORT = '8081'
+$env:LOGSTREAM_DB_PATH = 'C:\logstream\logs.db'
+mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.LogIngestionServer"
+```
+
+Then set the Vite proxy target in the frontend terminal:
+
+```powershell
+$env:LOGSTREAM_HTTP_PROXY_TARGET = 'http://localhost:8081'
+npm run dev
+```
+
+To change the gRPC port, pass it as the first application argument; the HTTP port is configured separately:
 
 ```powershell
 mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.LogIngestionServer" "-Dexec.args=50052"
 ```
 
-Configure the HTTP API port with `LOGSTREAM_HTTP_PORT`:
+For a frontend that calls a backend origin directly rather than going through the Vite proxy, set `VITE_API_BASE_URL` before starting Vite or building:
 
 ```powershell
-$env:LOGSTREAM_HTTP_PORT = "8081"
-mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.LogIngestionServer"
+$env:VITE_API_BASE_URL = 'http://localhost:8081'
 ```
 
-The HTTP server and gRPC server use separate ports and share the same SQLite database. Set `LOGSTREAM_DB_PATH` to change the database location. HTTP shutdown allows in-flight requests up to five seconds to finish before stopping its request workers; the gRPC server is also shut down gracefully.
+For a cross-origin browser deployment, include the exact frontend origin in `LOGSTREAM_CORS_ORIGINS`. CORS is not authentication; do not expose the unauthenticated API to an untrusted network.
 
 ## HTTP log query API
 
-The browser-accessible API is served by the same `LogIngestionServer` process:
+The browser-accessible query endpoint is:
 
 ```text
 GET http://localhost:8080/api/logs
 ```
 
-Supported query parameters:
-
 | Parameter | Optional | Description |
 | --- | --- | --- |
-| `level` | Yes | Log level: `INFO`, `WARN`, `ERROR`, or `DEBUG`. |
+| `level` | Yes | `INFO`, `WARN`, `ERROR`, or `DEBUG`. |
 | `service` | Yes | Exact service name. |
 | `startTime` | Yes | Inclusive Unix timestamp in milliseconds. |
 | `endTime` | Yes | Exclusive Unix timestamp in milliseconds. |
 | `limit` | Yes | Page size; defaults to `100`, maximum `1000`. |
 | `offset` | Yes | Number of matching records to skip; defaults to `0`. |
 
-Example request:
+Example:
 
 ```powershell
-curl.exe "http://localhost:8080/api/logs?level=ERROR&service=billing-api&limit=50&offset=0"
+curl.exe 'http://localhost:8080/api/logs?level=ERROR&service=billing-api&limit=50&offset=0'
 ```
 
-Successful responses are JSON, ordered chronologically (with insertion order used to break timestamp ties). `totalCount` is the count of all records matching the filters, before pagination:
+Successful responses are JSON, ordered chronologically with insertion order breaking timestamp ties. `totalCount` includes all records matching the filters before pagination. Invalid parameters return HTTP `400` with a JSON `error`; unexpected failures return a generic HTTP `500` message while details are logged server-side.
 
-```json
-{
-  "logs": [
-    {
-      "timestamp": 1730000000000,
-      "level": "ERROR",
-      "service": "billing-api",
-      "message": "Payment provider request failed",
-      "responseTimeMs": 2481,
-      "tags": {
-        "environment": "production"
-      }
-    }
-  ],
-  "limit": 50,
-  "offset": 0,
-  "totalCount": 1
-}
-```
+The frontend search accepts `level` and exact `service` filters joined with `AND`. Its 1-hour/24-hour range and pagination are sent to the backend. The histogram and page-level error/response-time metrics describe only the currently loaded page; all-pages metrics not provided by the API are shown as unavailable.
 
-Invalid query parameters return HTTP `400` with a JSON `error` message. Unexpected server errors return HTTP `500` with a generic message; details are logged server-side. The default CORS allowlist supports Vite at `http://localhost:5173` and `http://127.0.0.1:5173`. Set `LOGSTREAM_CORS_ORIGINS` to a comma-separated list of exact allowed origins for other browser deployments; setting it to an empty value disables cross-origin access.
+The database starts empty. Logs appear in the dashboard after a gRPC client ingests them; the local verification runner uses an in-memory sink and does not populate the persistent database.
 
-The API does not provide authentication. CORS is a browser policy, not access control; keep the service on a trusted network or behind an authenticated reverse proxy before exposing it beyond local development.
+## Database and aggregation
 
-### 2) Run the local ingestion test
+The SQLite schema stores log events and tags in separate tables, with indexes for timestamp, level, service, and tag lookup. SQLite creates the database and enables WAL mode on startup.
 
-The included verification runner starts mock services, streams logs concurrently, exercises batch ingestion, and validates the accepted totals.
+The gRPC `GetLogCountsByMinute` endpoint returns minute-start timestamps and counts for the half-open millisecond range `[start_timestamp_ms, end_timestamp_ms)`. Empty minute buckets are returned with count zero, and requests are limited to 31 days.
+
+## Local ingestion verification runner
+
+The runner starts mock clients, concurrently streams generated logs, exercises batch ingestion, and verifies accepted totals. It runs against a temporary in-memory gRPC service; it does not write to the configured SQLite database.
+
+From the repository root:
 
 ```powershell
 mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.IngestionTestRunner"
 ```
 
-Override the service count and log count with arguments:
+Optional arguments set the service count and logs per service:
 
 ```powershell
 mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.IngestionTestRunner" "-Dexec.args=8 25000"
 ```
 
-The default configuration uses four mock services and 10,000 logs per service.
+Defaults are four mock services and 10,000 logs per service.
 
-## Database
+## Tests and production build
 
-The gRPC server stores accepted logs in a local SQLite database at `data/logstream.db` by default. The schema stores log events and related tags in separate tables, with indexes for timestamp, level, service, and tag-based events. SQLite creates the database automatically on startup and enables WAL mode for reliable concurrent reads and writes.
-
-The gRPC `GetLogCountsByMinute` endpoint returns minute-start timestamps and log counts for a half-open millisecond range (`start_timestamp_ms <= timestamp < end_timestamp_ms`). Empty minute buckets are included with a zero count, and ranges are limited to 31 days. The SQLite implementation groups records by minute in the database, using the timestamp index before returning chart-ready buckets.
-
-To use a different database file, set `LOGSTREAM_DB_PATH` before starting the server:
+Run the frontend's dependency-free Node test suite from the frontend directory:
 
 ```powershell
-$env:LOGSTREAM_DB_PATH = "C:\logstream\logs.db"
-mvn compile exec:java "-Dexec.mainClass=com.logstream.ingestion.LogIngestionServer"
+Set-Location 'C:\Users\patil\Project 2\Axlero-Project2\frontend'
+npm test
 ```
 
-## Run the frontend dashboard
-
-The dashboard fetches records from the backend `GET /api/logs` endpoint. Start the backend first, then run the frontend:
-
-From the repository root:
+Build the frontend for production (requires the dependencies to be installed):
 
 ```powershell
-cd frontend
-npm install
-npm run dev
+npm run build
 ```
 
-Then open http://localhost:5173. Vite proxies `/api` to `http://localhost:8080` by default. Set `LOGSTREAM_HTTP_PROXY_TARGET` before starting Vite to use a different backend HTTP origin:
+Run backend tests from the repository root (requires Java 17 and Maven):
 
 ```powershell
-$env:LOGSTREAM_HTTP_PROXY_TARGET = "http://localhost:8081"
-npm run dev
+Set-Location 'C:\Users\patil\Project 2\Axlero-Project2'
+mvn test
 ```
 
-For deployments that should call the API directly, set `VITE_API_BASE_URL` to the backend origin when building the frontend; cross-origin deployments must also be allowed by `LOGSTREAM_CORS_ORIGINS`. The search supports `level` and exact `service` filters, with `AND` between them. The 1-hour/24-hour range and pagination are sent to the backend. The histogram describes only the currently loaded page; aggregate metrics not supplied by the API are marked unavailable. `frontend/src/data/mockLogs.js` remains available for demo use but is not used as a silent API fallback.
+The backend tests use JUnit, SQLite JDBC, and real gRPC transport integration tests. See [docs/backend-testing.md](./docs/backend-testing.md) for existing coverage and known test gaps.
+
+## Troubleshooting
+
+- **Maven or Java is not recognized:** install Java 17+ and Maven, then open a new PowerShell terminal and verify `java -version` and `mvn -version`.
+- **Frontend dependencies are missing:** run `npm ci` from `frontend` using the checked-in lockfile, then retry `npm run dev`.
+- **A port is already in use:** choose a different gRPC argument and/or set `LOGSTREAM_HTTP_PORT`; configure `LOGSTREAM_HTTP_PROXY_TARGET` to match the backend HTTP port. gRPC and HTTP must use different ports.
+- **Dashboard reports the backend unavailable:** confirm the backend is running, check its startup output, and verify that the Vite proxy target matches the HTTP API port. Request `http://localhost:8080/api/logs` directly to inspect the HTTP response.
+- **Cross-origin request is blocked:** add the exact frontend origin (scheme, host, and port) to `LOGSTREAM_CORS_ORIGINS` before starting the backend. A local Vite proxy avoids this setup.
+- **Dashboard has no log rows:** the database is empty until a gRPC client ingests logs. The local verification runner does not seed the persistent database.
 
 ## Repository structure
 
 ```text
 .
-├── src/                 # Java backend source and generated gRPC/protobuf code
-├── frontend/            # React + Vite dashboard
-├── data/                # Local SQLite database output
+├── src/                 # Java backend, protobuf definition, resources, and tests
+├── frontend/            # React + Vite dashboard and Node tests
+├── docs/                # Backend testing documentation
+├── data/                # Local SQLite database output (ignored by Git)
+├── .env.example         # Optional environment variable reference
 ├── pom.xml              # Maven configuration
-├── README.md            # Project documentation
-├── .gitignore           # Git ignore rules
-├── target/              # Maven build output
-└── out/                 # Additional generated or runtime output
+└── README.md            # Setup and project documentation
 ```
-
-## Notes
-
-- The backend is built for streaming and batch ingestion use cases.
-- The frontend reads persisted logs through the HTTP query API and does not connect directly to gRPC.
-- Protobuf and Java gRPC classes are generated automatically during the Maven build lifecycle.
